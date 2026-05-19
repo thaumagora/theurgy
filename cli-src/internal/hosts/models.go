@@ -1,5 +1,7 @@
 package hosts
 
+import "time"
+
 type Host struct {
 	HostID                string                `json:"host_id"`
 	Hostname              string                `json:"hostname"`
@@ -11,6 +13,7 @@ type Host struct {
 	InfrastructureContext InfrastructureContext `json:"infrastructure_context"`
 	Access                Access                `json:"access"`
 	Tags                  []string              `json:"tags"`
+	CreatedAt             time.Time             `json:"created_at"`
 }
 
 type InfrastructureContext struct {

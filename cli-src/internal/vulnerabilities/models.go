@@ -1,5 +1,7 @@
 package vulnerabilities
 
+import "time"
+
 type Vulnerability struct {
 	VulnerabilityID    string             `json:"vulnerability_id"`
 	Title              string             `json:"title"`
@@ -9,6 +11,7 @@ type Vulnerability struct {
 	AffectedPlatforms  []string           `json:"affected_platforms"`
 	References         []Reference        `json:"references"`
 	MitigationStrategy MitigationStrategy `json:"mitigation_strategy"`
+	CreatedAt          time.Time          `json:"created_at"`
 }
 
 type Reference struct {
