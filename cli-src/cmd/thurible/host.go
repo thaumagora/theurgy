@@ -40,7 +40,7 @@ func createNewHost() error {
 	id := prompt.Ask(reader, "Host ID (primary identifier)", true)
 	id = strings.ReplaceAll(id, " ", "-")
 
-	dir := filepath.Join("hosts", id)
+	dir := filepath.Join(projectDir, "hosts", id)
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		return fmt.Errorf("host directory %s already exists", dir)
 	}

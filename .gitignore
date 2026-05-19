@@ -1,6 +1,12 @@
 .cache/
 .dontcommit/
 
+# Ignore the compiled binaries but not the cmd/thurible source directory
+/thurible
+/cli-src/thurible
+!cli-src/thurible/
+
+
 # Ignore all files in reports, but keep the directory structure and .gitkeep
 reports/*
 !reports/**/
