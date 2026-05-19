@@ -1,0 +1,9 @@
+.cache/
+cli-src/thurible
+thurible
+.dontcommit/
+
+# Ignore all files in reports, but keep the directory structure and .gitkeep
+reports/*
+!reports/**/
+!reports/**/.gitkeep
