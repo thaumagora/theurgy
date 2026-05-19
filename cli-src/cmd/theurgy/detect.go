@@ -19,7 +19,7 @@ var detectCmd = &cobra.Command{
 		}
 		fmt.Printf("Detecting vulnerability %s on host %s\n", vulnerabilityID, detectHost)
 		// TODO: Load host and vulnerability details
-		// TODO: Generate temporary Ansible inventory in .cache/inventory/
+		// TODO: Generate temporary Ansible inventory in .theurgy/inventory/
 		// TODO: Run ansible-playbook with ANSIBLE_STDOUT_CALLBACK=json
 		// TODO: Parse results and update patch state
 		return nil
