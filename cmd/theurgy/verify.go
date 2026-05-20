@@ -122,7 +122,7 @@ var verifyCmd = &cobra.Command{
 		vulnState := patchState.Vulnerabilities[vulnerabilityID]
 		now := time.Now()
 		vulnState.State = status
-		vulnState.LastVerifiedAt = now
+		vulnState.SetVerifiedAt(now)
 		patchState.Vulnerabilities[vulnerabilityID] = vulnState
 
 		newStateData, _ := json.MarshalIndent(patchState, "", "  ")
@@ -130,7 +130,7 @@ var verifyCmd = &cobra.Command{
 
 		// Append to patch-log.jsonl
 		logEntry := map[string]interface{}{
-			"timestamp":     now.Format(time.RFC3339),
+			"timestamp":     state.FormatTime(now),
 			"host":          verifyHost,
 			"vulnerability": vulnerabilityID,
 			"action":        fmt.Sprintf("verified:%s", status),

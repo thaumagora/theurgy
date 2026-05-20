@@ -8,12 +8,13 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/spf13/cobra"
 	"theurgy/internal/ansible"
 	"theurgy/internal/hosts"
 	"theurgy/internal/inventory"
 	"theurgy/internal/prompt"
 	"theurgy/internal/state"
+
+	"github.com/spf13/cobra"
 )
 
 var remediateHost string
@@ -27,20 +28,20 @@ var remediateCmd = &cobra.Command{
 		if remediateHost == "" {
 			return fmt.Errorf("--host flag is required")
 		}
-		
+
 		fmt.Printf("Remediating vulnerability %s on host %s...\n", vulnerabilityID, remediateHost)
-		
+
 		hostDetailsPath := filepath.Join(projectDir, "hosts", remediateHost, "details.json")
 		hostData, err := os.ReadFile(hostDetailsPath)
 		if err != nil {
 			return fmt.Errorf("failed to read host details: %w", err)
 		}
-		
+
 		var host hosts.Host
 		if err := json.Unmarshal(hostData, &host); err != nil {
 			return fmt.Errorf("failed to parse host details: %w", err)
 		}
-		
+
 		playbookPath := filepath.Join("vulnerabilities", vulnerabilityID, "remediate.yml")
 		if _, err := os.Stat(filepath.Join(projectDir, playbookPath)); os.IsNotExist(err) {
 			return fmt.Errorf("remediate playbook not found for vulnerability %s", vulnerabilityID)
@@ -122,7 +123,7 @@ var remediateCmd = &cobra.Command{
 		vulnState := patchState.Vulnerabilities[vulnerabilityID]
 		now := time.Now()
 		vulnState.State = status
-		vulnState.LastRemediatedAt = now
+		vulnState.SetRemediatedAt(now)
 		patchState.Vulnerabilities[vulnerabilityID] = vulnState
 
 		newStateData, _ := json.MarshalIndent(patchState, "", "  ")
@@ -130,13 +131,13 @@ var remediateCmd = &cobra.Command{
 
 		// Append to patch-log.jsonl
 		logEntry := map[string]interface{}{
-			"timestamp":     now.Format(time.RFC3339),
+			"timestamp":     state.FormatTime(now),
 			"host":          remediateHost,
 			"vulnerability": vulnerabilityID,
 			"action":        fmt.Sprintf("remediated:%s", status),
 		}
 		logData, _ := json.Marshal(logEntry)
-		
+
 		logPath := filepath.Join(projectDir, "hosts", remediateHost, "patch-log.jsonl")
 		f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err == nil {

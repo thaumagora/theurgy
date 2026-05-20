@@ -122,9 +122,9 @@ var detectCmd = &cobra.Command{
 		vulnState := patchState.Vulnerabilities[vulnerabilityID]
 		now := time.Now()
 		vulnState.State = status
-		vulnState.LastCheckedAt = now
-		if vulnState.FirstDetectedAt.IsZero() && status == "vulnerable" {
-			vulnState.FirstDetectedAt = now
+		vulnState.SetLastCheckedAt(now)
+		if vulnState.FirstDetectedAt == "" && status == "vulnerable" {
+			vulnState.SetFirstDetectedAt(now)
 		}
 		patchState.Vulnerabilities[vulnerabilityID] = vulnState
 
@@ -133,7 +133,7 @@ var detectCmd = &cobra.Command{
 
 		// Append to patch-log.jsonl
 		logEntry := map[string]interface{}{
-			"timestamp":     now.Format(time.RFC3339),
+			"timestamp":     state.FormatTime(now),
 			"host":          detectHost,
 			"vulnerability": vulnerabilityID,
 			"action":        fmt.Sprintf("detected:%s", status),
