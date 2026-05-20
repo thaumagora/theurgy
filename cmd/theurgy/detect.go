@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"theurgy/internal/ansible"
 	"theurgy/internal/hosts"
 	"theurgy/internal/inventory"
+	"theurgy/internal/prompt"
 	"theurgy/internal/state"
 )
 
@@ -49,12 +51,56 @@ var detectCmd = &cobra.Command{
 			return fmt.Errorf("failed to generate temporary inventory: %w", err)
 		}
 
-		result, err := ansible.RunPlaybook(projectDir, playbookPath, invPath)
+		extraVars := make(map[string]string)
+		if host.Access.RequiresBecomePassword {
+			reader := bufio.NewReader(os.Stdin)
+			pass := prompt.AskPassword(reader, fmt.Sprintf("Enter SUDO/Become password for %s@%s", host.Access.AnsibleUser, host.Address))
+			if pass != "" {
+				extraVars["ansible_become_pass"] = pass
+			}
+		}
+
+		output, err := ansible.RunPlaybook(projectDir, playbookPath, invPath, extraVars)
 		if err != nil {
 			return err
 		}
 
-		fmt.Printf("Detection result: %s\n", result.Status)
+		status := "unknown"
+		var failMsg string
+		var stdoutMsg string
+		for _, play := range output.Plays {
+			for _, task := range play.Tasks {
+				for _, hostResult := range task.Hosts {
+					if hostResult.Unreachable || hostResult.Failed {
+						if hostResult.Msg != "" {
+							failMsg = hostResult.Msg
+						} else if hostResult.Stderr != "" {
+							failMsg = hostResult.Stderr
+						}
+					}
+					if hostResult.Stdout != "" {
+						stdoutMsg = hostResult.Stdout
+					}
+					if val, ok := hostResult.AnsibleFacts["theurgy_status"]; ok {
+						if strVal, okStr := val.(string); okStr {
+							status = strVal
+						}
+					}
+				}
+			}
+		}
+
+		if status == "unknown" {
+			if failMsg != "" {
+				fmt.Printf("Ansible encountered an error: %s\n", failMsg)
+			} else if stdoutMsg != "" {
+				fmt.Printf("Ansible output (no status found): %s\n", stdoutMsg)
+			} else {
+				fmt.Printf("Ansible finished but no 'theurgy_status' fact was set and no error was reported.\n")
+			}
+		}
+
+		fmt.Printf("Detection result: %s\n", status)
 
 		// Update patch-state.json
 		statePath := filepath.Join(projectDir, "hosts", detectHost, "patch-state.json")
@@ -75,9 +121,9 @@ var detectCmd = &cobra.Command{
 
 		vulnState := patchState.Vulnerabilities[vulnerabilityID]
 		now := time.Now()
-		vulnState.State = result.Status
+		vulnState.State = status
 		vulnState.LastCheckedAt = now
-		if vulnState.FirstDetectedAt.IsZero() && result.Status == "vulnerable" {
+		if vulnState.FirstDetectedAt.IsZero() && status == "vulnerable" {
 			vulnState.FirstDetectedAt = now
 		}
 		patchState.Vulnerabilities[vulnerabilityID] = vulnState
@@ -90,7 +136,7 @@ var detectCmd = &cobra.Command{
 			"timestamp":     now.Format(time.RFC3339),
 			"host":          detectHost,
 			"vulnerability": vulnerabilityID,
-			"action":        fmt.Sprintf("detected:%s", result.Status),
+			"action":        fmt.Sprintf("detected:%s", status),
 		}
 		logData, _ := json.Marshal(logEntry)
 		

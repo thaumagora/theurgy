@@ -3,6 +3,7 @@ package prompt
 import (
 	"bufio"
 	"fmt"
+	"os/exec"
 	"strings"
 )
 
@@ -32,6 +33,19 @@ func AskWithDefault(reader *bufio.Reader, question, defaultValue string, require
 		}
 		fmt.Println("This field is required. Please provide a value.")
 	}
+}
+
+// AskPassword prompts the user for a password, masking the input by disabling terminal echo.
+func AskPassword(reader *bufio.Reader, question string) string {
+	fmt.Printf("%s: ", question)
+	
+	// Disable echo
+	exec.Command("stty", "-F", "/dev/tty", "-echo").Run()
+	defer exec.Command("stty", "-F", "/dev/tty", "echo").Run()
+
+	input, _ := reader.ReadString('\n')
+	fmt.Println()
+	return strings.TrimSpace(input)
 }
 
 // AskBool prompts the user for a boolean (y/N) input.

@@ -6,26 +6,49 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 )
 
-type PlaybookResult struct {
-	Status string // "vulnerable", "not_vulnerable", "unknown"
-}
-
 type AnsibleOutput struct {
+	Stats map[string]struct {
+		Changed     int `json:"changed"`
+		Failures    int `json:"failures"`
+		Ignored     int `json:"ignored"`
+		Ok          int `json:"ok"`
+		Rescued     int `json:"rescued"`
+		Skipped     int `json:"skipped"`
+		Unreachable int `json:"unreachable"`
+	} `json:"stats"`
 	Plays []struct {
 		Tasks []struct {
+			Task struct {
+				Name string `json:"name"`
+			} `json:"task"`
 			Hosts map[string]struct {
-				Changed      bool              `json:"changed"`
-				Failed       bool              `json:"failed"`
-				AnsibleFacts map[string]string `json:"ansible_facts,omitempty"`
+				Changed      bool                   `json:"changed"`
+				Failed       bool                   `json:"failed"`
+				Skipped      bool                   `json:"skipped"`
+				Unreachable  bool                   `json:"unreachable"`
+				Msg          string                 `json:"msg"`
+				Stdout       string                 `json:"stdout"`
+				Stderr       string                 `json:"stderr"`
+				AnsibleFacts map[string]interface{} `json:"ansible_facts,omitempty"`
 			} `json:"hosts"`
 		} `json:"tasks"`
 	} `json:"plays"`
 }
 
-func RunPlaybook(projectDir, playbookPath, inventoryPath string) (*PlaybookResult, error) {
-	cmd := exec.Command("ansible-playbook", playbookPath, "-i", inventoryPath)
+func RunPlaybook(projectDir, playbookPath, inventoryPath string, extraVars map[string]string) (*AnsibleOutput, error) {
+	cmdArgs := []string{playbookPath, "-i", inventoryPath}
+	if len(extraVars) > 0 {
+		extraVarsJSON, err := json.Marshal(extraVars)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal extra vars: %w", err)
+		}
+		cmdArgs = append(cmdArgs, "-e", string(extraVarsJSON))
+	}
+
+	cmd := exec.Command("ansible-playbook", cmdArgs...)
 	cmd.Env = append(os.Environ(), "ANSIBLE_STDOUT_CALLBACK=json")
 	cmd.Dir = projectDir
 
@@ -33,8 +56,8 @@ func RunPlaybook(projectDir, playbookPath, inventoryPath string) (*PlaybookResul
 	var stderr bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
-	
-	// We ignore the error return from cmd.Run() because Ansible returns non-zero 
+
+	// We ignore the error return from cmd.Run() because Ansible returns non-zero
 	// on play failures (like a grep failing), but we just want to parse the JSON output.
 	_ = cmd.Run()
 
@@ -47,16 +70,8 @@ func RunPlaybook(projectDir, playbookPath, inventoryPath string) (*PlaybookResul
 		return nil, fmt.Errorf("failed to parse ansible json output: %w\nOutput: %s\nStderr: %s", err, out.String(), stderr.String())
 	}
 
-	status := "unknown"
-	for _, play := range output.Plays {
-		for _, task := range play.Tasks {
-			for _, hostResult := range task.Hosts {
-				if val, ok := hostResult.AnsibleFacts["theurgy_status"]; ok {
-					status = val
-				}
-			}
-		}
-	}
+	// DEBUG: Dump raw JSON so we can inspect what Ansible actually returned
+	_ = os.WriteFile(filepath.Join(projectDir, "logs", "last-ansible-run.json"), out.Bytes(), 0644)
 
-	return &PlaybookResult{Status: status}, nil
+	return &output, nil
 }

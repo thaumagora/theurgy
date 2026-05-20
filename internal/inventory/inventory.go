@@ -30,5 +30,5 @@ func GenerateTemporary(projectDir string, host hosts.Host) (string, error) {
 		return "", err
 	}
 
-	return invFile, nil
+	return filepath.Abs(invFile)
 }
