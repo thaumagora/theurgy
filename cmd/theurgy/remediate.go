@@ -52,7 +52,7 @@ var remediateCmd = &cobra.Command{
 			return fmt.Errorf("failed to generate temporary inventory: %w", err)
 		}
 
-		extraVars := make(map[string]string)
+		extraVars := make(map[string]interface{})
 		if host.Access.RequiresBecomePassword {
 			reader := bufio.NewReader(os.Stdin)
 			pass := prompt.AskPassword(reader, fmt.Sprintf("Enter SUDO/Become password for %s@%s", host.Access.AnsibleUser, host.Address))
@@ -69,6 +69,7 @@ var remediateCmd = &cobra.Command{
 		status := "unknown"
 		var failMsg string
 		var stdoutMsg string
+		var rollbackData map[string]interface{}
 		for _, play := range output.Plays {
 			for _, task := range play.Tasks {
 				for _, hostResult := range task.Hosts {
@@ -85,6 +86,11 @@ var remediateCmd = &cobra.Command{
 					if val, ok := hostResult.AnsibleFacts["theurgy_status"]; ok {
 						if strVal, okStr := val.(string); okStr {
 							status = strVal
+						}
+					}
+					if rbData, ok := hostResult.AnsibleFacts["theurgy_rollback_data"]; ok {
+						if mapData, okMap := rbData.(map[string]interface{}); okMap {
+							rollbackData = mapData
 						}
 					}
 				}
@@ -124,6 +130,9 @@ var remediateCmd = &cobra.Command{
 		now := time.Now()
 		vulnState.State = status
 		vulnState.SetRemediatedAt(now)
+		if rollbackData != nil {
+			vulnState.RollbackData = rollbackData
+		}
 		patchState.Vulnerabilities[vulnerabilityID] = vulnState
 
 		newStateData, _ := json.MarshalIndent(patchState, "", "  ")

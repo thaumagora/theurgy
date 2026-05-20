@@ -51,7 +51,7 @@ var verifyCmd = &cobra.Command{
 			return fmt.Errorf("failed to generate temporary inventory: %w", err)
 		}
 
-		extraVars := make(map[string]string)
+		extraVars := make(map[string]interface{})
 		if host.Access.RequiresBecomePassword {
 			reader := bufio.NewReader(os.Stdin)
 			pass := prompt.AskPassword(reader, fmt.Sprintf("Enter SUDO/Become password for %s@%s", host.Access.AnsibleUser, host.Address))

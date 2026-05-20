@@ -38,7 +38,7 @@ type AnsibleOutput struct {
 	} `json:"plays"`
 }
 
-func RunPlaybook(projectDir, playbookPath, inventoryPath string, extraVars map[string]string) (*AnsibleOutput, error) {
+func RunPlaybook(projectDir, playbookPath, inventoryPath string, extraVars map[string]interface{}) (*AnsibleOutput, error) {
 	cmdArgs := []string{playbookPath, "-i", inventoryPath}
 	if len(extraVars) > 0 {
 		extraVarsJSON, err := json.Marshal(extraVars)

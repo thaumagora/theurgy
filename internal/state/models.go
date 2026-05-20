@@ -18,8 +18,10 @@ type VulnerabilityState struct {
 	State           string `json:"state"`
 	FirstDetectedAt string `json:"first_detected_at,omitempty"`
 	RemediatedAt    string `json:"remediated_at,omitempty"`
-	VerifiedAt      string `json:"verified_at,omitempty"`
-	LastCheckedAt   string `json:"last_checked_at,omitempty"`
+	VerifiedAt      string                 `json:"verified_at,omitempty"`
+	RolledBackAt    string                 `json:"rolled_back_at,omitempty"`
+	LastCheckedAt   string                 `json:"last_checked_at,omitempty"`
+	RollbackData    map[string]interface{} `json:"rollback_data,omitempty"`
 }
 
 func (v *VulnerabilityState) SetFirstDetectedAt(t time.Time) {
@@ -32,6 +34,10 @@ func (v *VulnerabilityState) SetRemediatedAt(t time.Time) {
 
 func (v *VulnerabilityState) SetVerifiedAt(t time.Time) {
 	v.VerifiedAt = FormatTime(t)
+}
+
+func (v *VulnerabilityState) SetRolledBackAt(t time.Time) {
+	v.RolledBackAt = FormatTime(t)
 }
 
 func (v *VulnerabilityState) SetLastCheckedAt(t time.Time) {
