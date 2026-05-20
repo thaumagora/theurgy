@@ -8,12 +8,24 @@ import (
 
 // Ask prompts the user for string input.
 func Ask(reader *bufio.Reader, question string, required bool) string {
+	return AskWithDefault(reader, question, "", required)
+}
+
+// AskWithDefault prompts the user for string input, falling back to defaultValue if enter is pressed.
+func AskWithDefault(reader *bufio.Reader, question, defaultValue string, required bool) string {
+	promptStr := question
+	if defaultValue != "" {
+		promptStr = fmt.Sprintf("%s [%s]", question, defaultValue)
+	}
 	for {
-		fmt.Printf("%s: ", question)
+		fmt.Printf("%s: ", promptStr)
 		input, _ := reader.ReadString('\n')
 		input = strings.TrimSpace(input)
 		if input != "" {
 			return input
+		}
+		if defaultValue != "" {
+			return defaultValue
 		}
 		if !required {
 			return ""

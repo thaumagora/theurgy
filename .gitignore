@@ -1,2 +1,5 @@
 .dontcommit/
 /theurgy
+
+#Temporary, just while we're working with a test proj in this dir
+/local/
