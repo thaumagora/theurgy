@@ -24,6 +24,8 @@ type InfrastructureContext struct {
 
 type Access struct {
 	AnsibleUser            string `json:"ansible_user"`
+	Port                   string `json:"port"`
+	SSHKeyPath             string `json:"ssh_key_path"`
 	BecomeMethod           string `json:"become_method"`
 	RequiresBecomePassword bool   `json:"requires_become_password"`
 }

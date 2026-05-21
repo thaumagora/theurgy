@@ -148,6 +148,8 @@ func createNewHosts(args []string) error {
 			},
 			Access: hosts.Access{
 				AnsibleUser:            prompt.AskWithDefault(reader, "Ansible User", defaultUser, false),
+				Port:                   prompt.Ask(reader, "SSH Port (leave blank to rely on ~/.ssh/config or default 22)", false),
+				SSHKeyPath:             prompt.Ask(reader, "SSH Key Path (leave blank to rely on ~/.ssh/config)", false),
 				BecomeMethod:           prompt.Ask(reader, "Become Method (e.g., sudo)", false),
 				RequiresBecomePassword: prompt.AskBool(reader, "Requires Become Password?"),
 			},

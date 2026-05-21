@@ -26,6 +26,14 @@ Theurgy is designed to strictly separate the CLI tool's source code from your op
 - `logs/` - The global, append-only JSONL remediation ledger detailing every action across all hosts.
 - `reports/` - Machine-generated, human-readable markdown reports detailing vulnerability coverage, timelines, and missing remediations.
 
+## OpenSSH & Connection Management
+
+Theurgy natively relies on OpenSSH for both target discovery (via Go's `exec`) and playbook execution (via Ansible). This means you do not necessarily need to configure explicit ports, private keys, or IPs in Theurgy if you already manage them via your system's `~/.ssh/config`. 
+
+When configuring hosts, leaving the explicit SSH fields (`SSH Port` and `SSH Key Path`) blank allows Theurgy to gracefully fall back on the "magic" of your underlying OS configurations. For example, passing `debian@koba` will simply ask OpenSSH to connect to `koba`, correctly inheriting any proxy jumps, port mappings, or key specifications you have set up for that alias. 
+
+If you require explicit overrides or prefer not to rely on system configurations, you can provide explicit connection details during the interactive `theurgy host --new` setup phase.
+
 ## Features
 
 - **Project Initialization:** The `theurgy init --project-dir <path>` command idempotently scaffolds a fresh operational environment and initializes a new git repository to begin tracking your ledger.

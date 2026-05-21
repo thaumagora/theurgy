@@ -33,6 +33,13 @@ func GenerateTemporary(projectDir string, targetHosts []hosts.Host, passwords ma
 		if host.Access.BecomeMethod != "" {
 			line += fmt.Sprintf(" ansible_become=true ansible_become_method=%s", host.Access.BecomeMethod)
 		}
+		if host.Access.Port != "" {
+			line += fmt.Sprintf(" ansible_port=%s", host.Access.Port)
+		}
+		if host.Access.SSHKeyPath != "" {
+			escapedKeyPath := strings.ReplaceAll(host.Access.SSHKeyPath, "'", "\\'")
+			line += fmt.Sprintf(" ansible_ssh_private_key_file='%s'", escapedKeyPath)
+		}
 		if pass, ok := passwords[host.HostID]; ok && pass != "" {
 			escaped := strings.ReplaceAll(pass, "'", "\\'")
 			line += fmt.Sprintf(" ansible_become_pass='%s'", escaped)
