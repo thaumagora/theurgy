@@ -39,7 +39,9 @@ type AnsibleOutput struct {
 }
 
 func RunPlaybook(projectDir, playbookPath, inventoryPath string, extraVars map[string]interface{}) (*AnsibleOutput, error) {
-	cmdArgs := []string{playbookPath, "-i", inventoryPath}
+	absPlaybookPath, _ := filepath.Abs(playbookPath)
+	absInventoryPath, _ := filepath.Abs(inventoryPath)
+	cmdArgs := []string{absPlaybookPath, "-i", absInventoryPath}
 	if len(extraVars) > 0 {
 		extraVarsJSON, err := json.Marshal(extraVars)
 		if err != nil {
