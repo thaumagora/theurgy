@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"theurgy/internal/ansible"
@@ -85,7 +86,7 @@ var remediateCmd = &cobra.Command{
 					}
 					if val, ok := hostResult.AnsibleFacts["theurgy_status"]; ok {
 						if strVal, okStr := val.(string); okStr {
-							status = strVal
+							status = strings.TrimSpace(strVal)
 						}
 					}
 					if rbData, ok := hostResult.AnsibleFacts["theurgy_rollback_data"]; ok {

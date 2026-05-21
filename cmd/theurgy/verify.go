@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -83,7 +84,7 @@ var verifyCmd = &cobra.Command{
 					}
 					if val, ok := hostResult.AnsibleFacts["theurgy_status"]; ok {
 						if strVal, okStr := val.(string); okStr {
-							status = strVal
+							status = strings.TrimSpace(strVal)
 						}
 					}
 				}
