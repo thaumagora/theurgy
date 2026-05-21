@@ -11,6 +11,7 @@ type Vulnerability struct {
 	AffectedPlatforms  []string           `json:"affected_platforms"`
 	References         []Reference        `json:"references"`
 	MitigationStrategy MitigationStrategy `json:"mitigation_strategy"`
+	Tags               []string           `json:"tags"`
 	CreatedAt          time.Time          `json:"created_at"`
 }
 

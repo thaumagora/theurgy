@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"theurgy/internal/resolver"
 	"theurgy/internal/state"
 )
 
@@ -31,14 +32,26 @@ var reportCmd = &cobra.Command{
 		}
 
 		if reportHost != "" {
-			if err := generateHostReport(reportHost); err != nil {
+			hostIDs, err := resolver.ResolveTargets(projectDir, "hosts", reportHost)
+			if err != nil {
 				return err
+			}
+			for _, hid := range hostIDs {
+				if err := generateHostReport(hid); err != nil {
+					return err
+				}
 			}
 		}
 
 		if reportVuln != "" {
-			if err := generateVulnReport(reportVuln); err != nil {
+			vulnIDs, err := resolver.ResolveTargets(projectDir, "vulnerabilities", reportVuln)
+			if err != nil {
 				return err
+			}
+			for _, vid := range vulnIDs {
+				if err := generateVulnReport(vid); err != nil {
+					return err
+				}
 			}
 		}
 

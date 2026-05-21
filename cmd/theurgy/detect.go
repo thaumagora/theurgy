@@ -14,6 +14,7 @@ import (
 	"theurgy/internal/hosts"
 	"theurgy/internal/inventory"
 	"theurgy/internal/prompt"
+	"theurgy/internal/resolver"
 	"theurgy/internal/state"
 )
 
@@ -28,124 +29,127 @@ var detectCmd = &cobra.Command{
 		if detectHost == "" {
 			return fmt.Errorf("--host flag is required")
 		}
-		
-		fmt.Printf("Detecting vulnerability %s on host %s...\n", vulnerabilityID, detectHost)
-		
-		hostDetailsPath := filepath.Join(projectDir, "hosts", detectHost, "details.json")
-		hostData, err := os.ReadFile(hostDetailsPath)
+
+		hostIDs, err := resolver.ResolveTargets(projectDir, "hosts", detectHost)
 		if err != nil {
-			return fmt.Errorf("failed to read host details: %w", err)
+			return err
+		}
+
+		var targetHosts []hosts.Host
+		for _, hid := range hostIDs {
+			hostData, err := os.ReadFile(filepath.Join(projectDir, "hosts", hid, "details.json"))
+			if err == nil {
+				var h hosts.Host
+				if json.Unmarshal(hostData, &h) == nil {
+					targetHosts = append(targetHosts, h)
+				}
+			}
+		}
+
+		if len(targetHosts) == 0 {
+			return fmt.Errorf("no valid hosts resolved")
 		}
 		
-		var host hosts.Host
-		if err := json.Unmarshal(hostData, &host); err != nil {
-			return fmt.Errorf("failed to parse host details: %w", err)
-		}
-		
-		playbookPath := filepath.Join("vulnerabilities", vulnerabilityID, "detect.yml")
-		if _, err := os.Stat(filepath.Join(projectDir, playbookPath)); os.IsNotExist(err) {
+		fmt.Printf("Detecting vulnerability %s on %d host(s)...\n", vulnerabilityID, len(targetHosts))
+
+		playbookPath := filepath.Join(projectDir, "vulnerabilities", vulnerabilityID, "detect.yml")
+		if _, err := os.Stat(playbookPath); os.IsNotExist(err) {
 			return fmt.Errorf("detect playbook not found for vulnerability %s", vulnerabilityID)
 		}
 
-		invPath, err := inventory.GenerateTemporary(projectDir, host)
+		passwords := make(map[string]string)
+		for _, host := range targetHosts {
+			if host.Access.RequiresBecomePassword {
+				reader := bufio.NewReader(os.Stdin)
+				pass := prompt.AskPassword(reader, fmt.Sprintf("Enter SUDO/Become password for %s@%s (%s)", host.Access.AnsibleUser, host.Address, host.HostID))
+				if pass != "" {
+					passwords[host.HostID] = pass
+				}
+			}
+		}
+
+		invPath, err := inventory.GenerateTemporary(projectDir, targetHosts, passwords, nil)
 		if err != nil {
 			return fmt.Errorf("failed to generate temporary inventory: %w", err)
 		}
 
 		extraVars := make(map[string]interface{})
-		if host.Access.RequiresBecomePassword {
-			reader := bufio.NewReader(os.Stdin)
-			pass := prompt.AskPassword(reader, fmt.Sprintf("Enter SUDO/Become password for %s@%s", host.Access.AnsibleUser, host.Address))
-			if pass != "" {
-				extraVars["ansible_become_pass"] = pass
-			}
-		}
-
+		
+		fmt.Printf("Running Ansible playbook against %d hosts... (This may take a while)\n", len(targetHosts))
 		output, err := ansible.RunPlaybook(projectDir, playbookPath, invPath, extraVars)
 		if err != nil {
 			return err
 		}
 
-		status := "unknown"
-		var failMsg string
-		var stdoutMsg string
+		hostStatuses := make(map[string]string)
+		hostFailures := make(map[string]string)
+
 		for _, play := range output.Plays {
 			for _, task := range play.Tasks {
-				for _, hostResult := range task.Hosts {
+				for hid, hostResult := range task.Hosts {
 					if hostResult.Unreachable || hostResult.Failed {
 						if hostResult.Msg != "" {
-							failMsg = hostResult.Msg
+							hostFailures[hid] = hostResult.Msg
 						} else if hostResult.Stderr != "" {
-							failMsg = hostResult.Stderr
+							hostFailures[hid] = hostResult.Stderr
 						}
-					}
-					if hostResult.Stdout != "" {
-						stdoutMsg = hostResult.Stdout
 					}
 					if val, ok := hostResult.AnsibleFacts["theurgy_status"]; ok {
 						if strVal, okStr := val.(string); okStr {
-							status = strings.TrimSpace(strVal)
+							hostStatuses[hid] = strings.TrimSpace(strVal)
 						}
 					}
 				}
 			}
 		}
 
-		if status == "unknown" {
-			if failMsg != "" {
-				fmt.Printf("Ansible encountered an error: %s\n", failMsg)
-			} else if stdoutMsg != "" {
-				fmt.Printf("Ansible output (no status found): %s\n", stdoutMsg)
+		for _, host := range targetHosts {
+			status := hostStatuses[host.HostID]
+			if status == "" {
+				status = "unknown"
+			}
+			
+			if status == "unknown" && hostFailures[host.HostID] != "" {
+				fmt.Printf("[%s] Ansible encountered an error: %s\n", host.HostID, hostFailures[host.HostID])
+			}
+			
+			fmt.Printf("[%s] Detect result: %s\n", host.HostID, status)
+
+			statePath := filepath.Join(projectDir, "hosts", host.HostID, "patch-state.json")
+			stateData, err := os.ReadFile(statePath)
+			var patchState state.HostPatchState
+			if err == nil {
+				json.Unmarshal(stateData, &patchState)
 			} else {
-				fmt.Printf("Ansible finished but no 'theurgy_status' fact was set and no error was reported.\n")
+				patchState = state.HostPatchState{
+					HostID:          host.HostID,
+					Vulnerabilities: make(map[string]state.VulnerabilityState),
+				}
 			}
-		}
 
-		fmt.Printf("Detection result: %s\n", status)
-
-		// Update patch-state.json
-		statePath := filepath.Join(projectDir, "hosts", detectHost, "patch-state.json")
-		stateData, err := os.ReadFile(statePath)
-		var patchState state.HostPatchState
-		if err == nil {
-			json.Unmarshal(stateData, &patchState)
-		} else {
-			patchState = state.HostPatchState{
-				HostID:          detectHost,
-				Vulnerabilities: make(map[string]state.VulnerabilityState),
+			if patchState.Vulnerabilities == nil {
+				patchState.Vulnerabilities = make(map[string]state.VulnerabilityState)
 			}
-		}
 
-		if patchState.Vulnerabilities == nil {
-			patchState.Vulnerabilities = make(map[string]state.VulnerabilityState)
-		}
+			vulnState := patchState.Vulnerabilities[vulnerabilityID]
+			now := time.Now()
+			vulnState.State = status
+			vulnState.SetLastCheckedAt(now)
+			patchState.Vulnerabilities[vulnerabilityID] = vulnState
 
-		vulnState := patchState.Vulnerabilities[vulnerabilityID]
-		now := time.Now()
-		vulnState.State = status
-		vulnState.SetLastCheckedAt(now)
-		if vulnState.FirstDetectedAt == "" && status == "vulnerable" {
-			vulnState.SetFirstDetectedAt(now)
-		}
-		patchState.Vulnerabilities[vulnerabilityID] = vulnState
+			newStateData, _ := json.MarshalIndent(patchState, "", "  ")
+			os.WriteFile(statePath, newStateData, 0644)
 
-		newStateData, _ := json.MarshalIndent(patchState, "", "  ")
-		os.WriteFile(statePath, newStateData, 0644)
-
-		// Append to patch-log.jsonl
-		logEntry := map[string]interface{}{
-			"timestamp":     state.FormatTime(now),
-			"host":          detectHost,
-			"vulnerability": vulnerabilityID,
-			"action":        fmt.Sprintf("detected:%s", status),
-		}
-		logData, _ := json.Marshal(logEntry)
-		
-		logPath := filepath.Join(projectDir, "hosts", detectHost, "patch-log.jsonl")
-		f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-		if err == nil {
+			logPath := filepath.Join(projectDir, "hosts", host.HostID, "patch-log.jsonl")
+			logEntry := map[string]interface{}{
+				"timestamp":     now.Format(time.RFC3339),
+				"vulnerability": vulnerabilityID,
+				"action":        "detect - result: " + status,
+			}
+			logData, _ := json.Marshal(logEntry)
+			f, _ := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 			f.Write(logData)
-			f.Write([]byte("\n"))
+			f.WriteString("\n")
 			f.Close()
 		}
 
@@ -154,7 +158,6 @@ var detectCmd = &cobra.Command{
 }
 
 func init() {
-	detectCmd.Flags().StringVar(&detectHost, "host", "", "Target host ID (required)")
-	detectCmd.MarkFlagRequired("host")
+	detectCmd.Flags().StringVar(&detectHost, "host", "", "Target host ID(s) or tags")
 	rootCmd.AddCommand(detectCmd)
 }
