@@ -9,9 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
 	"theurgy/internal/resolver"
 	"theurgy/internal/state"
+
+	"github.com/spf13/cobra"
 )
 
 var reportHost string
@@ -36,6 +37,10 @@ var reportCmd = &cobra.Command{
 			if err != nil {
 				return err
 			}
+			if len(hostIDs) == 0 {
+				return fmt.Errorf("no hosts found matching target: %s", reportHost)
+			}
+
 			for _, hid := range hostIDs {
 				if err := generateHostReport(hid); err != nil {
 					return err
@@ -48,6 +53,10 @@ var reportCmd = &cobra.Command{
 			if err != nil {
 				return err
 			}
+			if len(vulnIDs) == 0 {
+				return fmt.Errorf("no vulnerabilities found matching target: %s", reportVuln)
+			}
+
 			for _, vid := range vulnIDs {
 				if err := generateVulnReport(vid); err != nil {
 					return err
@@ -220,11 +229,16 @@ func generateGlobalReport() error {
 }
 
 func generateHostReport(hostID string) error {
-	fmt.Printf("Generating reports for host: %s\n", hostID)
 	hostDir := filepath.Join(projectDir, "hosts", hostID)
 	if _, err := os.Stat(hostDir); os.IsNotExist(err) {
 		return fmt.Errorf("host directory not found: %s", hostDir)
 	}
+
+	reportDir := filepath.Join(projectDir, "reports", "hosts", hostID)
+	if err := os.MkdirAll(reportDir, 0755); err != nil {
+		return fmt.Errorf("failed to create report directory: %w", err)
+	}
+	fmt.Printf("Generating reports for host: %s\n", hostID)
 
 	// 1. details.md
 	detailsPath := filepath.Join(hostDir, "details.json")
@@ -237,7 +251,7 @@ func generateHostReport(hostID string) error {
 			for k, v := range details {
 				md.WriteString(fmt.Sprintf("- **%s**: %v\n", k, v))
 			}
-			os.WriteFile(filepath.Join(hostDir, "details.md"), []byte(md.String()), 0644)
+			os.WriteFile(filepath.Join(reportDir, "details.md"), []byte(md.String()), 0644)
 		}
 	}
 
@@ -252,14 +266,14 @@ func generateHostReport(hostID string) error {
 			md.WriteString("| Vulnerability | State | Last Checked | Remediated | Verified | Rolled Back |\n")
 			md.WriteString("|---|---|---|---|---|---|\n")
 			for vID, vState := range ps.Vulnerabilities {
-				md.WriteString(fmt.Sprintf("| **%s** | `%s` | %s | %s | %s | %s |\n", 
-					vID, strings.TrimSpace(vState.State), 
-					defaultStr(vState.LastCheckedAt, "-"), 
-					defaultStr(vState.RemediatedAt, "-"), 
+				md.WriteString(fmt.Sprintf("| **%s** | `%s` | %s | %s | %s | %s |\n",
+					vID, strings.TrimSpace(vState.State),
+					defaultStr(vState.LastCheckedAt, "-"),
+					defaultStr(vState.RemediatedAt, "-"),
 					defaultStr(vState.VerifiedAt, "-"),
 					defaultStr(vState.RolledBackAt, "-")))
 			}
-			os.WriteFile(filepath.Join(hostDir, "patchstate.md"), []byte(md.String()), 0644)
+			os.WriteFile(filepath.Join(reportDir, "patchstate.md"), []byte(md.String()), 0644)
 		}
 	}
 
@@ -272,7 +286,7 @@ func generateHostReport(hostID string) error {
 		md.WriteString(fmt.Sprintf("*Report generated on: %s*\n\n", time.Now().Format(time.RFC1123)))
 		md.WriteString("| Timestamp | Vulnerability | Action |\n")
 		md.WriteString("|---|---|---|\n")
-		
+
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
 			if line == "" {
@@ -284,19 +298,24 @@ func generateHostReport(hostID string) error {
 			}
 		}
 		f.Close()
-		os.WriteFile(filepath.Join(hostDir, "patchlog.md"), []byte(md.String()), 0644)
+		os.WriteFile(filepath.Join(reportDir, "patchlog.md"), []byte(md.String()), 0644)
 	}
 
-	fmt.Printf("Reports generated in: %s\n", hostDir)
+	fmt.Printf("Reports generated in: %s\n", reportDir)
 	return nil
 }
 
 func generateVulnReport(vulnID string) error {
-	fmt.Printf("Generating reports for vulnerability: %s\n", vulnID)
 	vulnDir := filepath.Join(projectDir, "vulnerabilities", vulnID)
 	if _, err := os.Stat(vulnDir); os.IsNotExist(err) {
 		return fmt.Errorf("vulnerability directory not found: %s", vulnDir)
 	}
+
+	reportDir := filepath.Join(projectDir, "reports", "vulnerabilities", vulnID)
+	if err := os.MkdirAll(reportDir, 0755); err != nil {
+		return fmt.Errorf("failed to create report directory: %w", err)
+	}
+	fmt.Printf("Generating reports for vulnerability: %s\n", vulnID)
 
 	// 1. details.md
 	detailsPath := filepath.Join(vulnDir, "details.json")
@@ -309,14 +328,14 @@ func generateVulnReport(vulnID string) error {
 			for k, v := range details {
 				md.WriteString(fmt.Sprintf("- **%s**: %v\n", k, v))
 			}
-			os.WriteFile(filepath.Join(vulnDir, "details.md"), []byte(md.String()), 0644)
+			os.WriteFile(filepath.Join(reportDir, "details.md"), []byte(md.String()), 0644)
 		}
 	}
 
 	// 2. patch-state.md
 	hostsDir := filepath.Join(projectDir, "hosts")
 	entries, _ := os.ReadDir(hostsDir)
-	
+
 	stateCount := make(map[string]int)
 	hostStates := make(map[string][]string) // State -> List of hosts
 
@@ -342,7 +361,7 @@ func generateVulnReport(vulnID string) error {
 	var md strings.Builder
 	md.WriteString(fmt.Sprintf("# Vulnerability Posture: %s\n\n", vulnID))
 	md.WriteString(fmt.Sprintf("*Report generated on: %s*\n\n", time.Now().Format(time.RFC1123)))
-	
+
 	md.WriteString("## Aggregate Status\n")
 	if len(stateCount) == 0 {
 		md.WriteString("> No hosts have been scanned for this vulnerability.\n\n")
@@ -350,7 +369,7 @@ func generateVulnReport(vulnID string) error {
 		for s, count := range stateCount {
 			md.WriteString(fmt.Sprintf("- **%s**: %d host(s)\n", s, count))
 		}
-		
+
 		md.WriteString("\n## Host Breakdown\n")
 		for s, hosts := range hostStates {
 			md.WriteString(fmt.Sprintf("### %s\n", s))
@@ -360,10 +379,10 @@ func generateVulnReport(vulnID string) error {
 			md.WriteString("\n")
 		}
 	}
-	
-	os.WriteFile(filepath.Join(vulnDir, "patch-state.md"), []byte(md.String()), 0644)
-	fmt.Printf("Reports generated in: %s\n", vulnDir)
-	
+
+	os.WriteFile(filepath.Join(reportDir, "patch-state.md"), []byte(md.String()), 0644)
+	fmt.Printf("Reports generated in: %s\n", reportDir)
+
 	return nil
 }
 
