@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"theurgy/internal/hosts"
 	"theurgy/internal/resolver"
@@ -26,22 +25,22 @@ var searchCmd = &cobra.Command{
 		}
 
 		if searchHosts != "" {
-			var hostIDs []string
+			var matchedHostIDs []string
 			var err error
 
 			if strings.HasPrefix(strings.ToLower(searchHosts), "tags:") {
-				hostIDs, err = resolver.ResolveTargets(projectDir, "hosts", searchHosts)
+				matchedHostIDs, err = resolver.ResolveTargets(projectDir, "hosts", searchHosts)
 				if err != nil {
 					return err
 				}
 			} else {
-				hostDirPaths, err := hosts.GetHostPaths(projectDir)
+				hostIDs, err := hosts.GetAllHostIDs(projectDir)
 				if err != nil {
 					return err
 				}
 
-				for _, hdp := range hostDirPaths {
-					details, err := hosts.LoadDetails(filepath.Join(hdp, "details.json"))
+				for _, hid := range hostIDs {
+					details, err := hosts.Load(projectDir, hid)
 					if err != nil {
 						return err
 					}
@@ -76,41 +75,41 @@ var searchCmd = &cobra.Command{
 					}
 
 					if match {
-						hostIDs = append(hostIDs, details.HostID)
+						matchedHostIDs = append(matchedHostIDs, details.HostID)
 					}
 				}
 			}
 
-			if len(hostIDs) == 0 {
+			if len(matchedHostIDs) == 0 {
 				fmt.Printf("No matches found for search: %s\n", searchHosts)
 				return nil
 			}
 
-			for i, hid := range hostIDs {
+			for i, hid := range matchedHostIDs {
 				fmt.Printf("%s", hid)
-				if (i + 1) < len(hostIDs) {
+				if (i + 1) < len(matchedHostIDs) {
 					fmt.Printf(",")
 				}
 			}
 			fmt.Printf("\n")
 		} else if searchVulns != "" {
-			var vulnIDs []string
+			var matchedVulnIDs []string
 			var err error
 
 			if strings.HasPrefix(strings.ToLower(searchVulns), "tags:") {
-				vulnIDs, err = resolver.ResolveTargets(projectDir, "vulnerabilities", searchVulns)
+				matchedVulnIDs, err = resolver.ResolveTargets(projectDir, "vulnerabilities", searchVulns)
 
 				if err != nil {
 					return err
 				}
 			} else {
-				vulnDirPaths, err := vulnerabilities.GetVulnPaths(projectDir)
+				vulnIDs, err := vulnerabilities.GetAllVulnIDs(projectDir)
 				if err != nil {
 					return err
 				}
 
-				for _, vulnPath := range vulnDirPaths {
-					details, err := vulnerabilities.LoadDetails(filepath.Join(vulnPath, "details.json"))
+				for _, vid := range vulnIDs {
+					details, err := vulnerabilities.Load(projectDir, vid)
 					if err != nil {
 						return err
 					}
@@ -134,19 +133,19 @@ var searchCmd = &cobra.Command{
 					}
 
 					if match {
-						vulnIDs = append(vulnIDs, details.VulnerabilityID)
+						matchedVulnIDs = append(matchedVulnIDs, details.VulnerabilityID)
 					}
 				}
 			}
 
-			if len(vulnIDs) == 0 {
+			if len(matchedVulnIDs) == 0 {
 				fmt.Printf("No matches found for search: %s\n", searchVulns)
 				return nil
 			}
 
-			for i, vid := range vulnIDs {
+			for i, vid := range matchedVulnIDs {
 				fmt.Printf("%s", vid)
-				if (i + 1) < len(vulnIDs) {
+				if (i + 1) < len(matchedVulnIDs) {
 					fmt.Printf(",")
 				}
 			}

@@ -7,7 +7,34 @@ import (
 	"path/filepath"
 )
 
-func GetVulnPaths(projectDir string) ([]string, error) {
+func GetAllVulnIDs(projectDir string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(projectDir, "vulnerabilities"))
+
+	if err != nil {
+		return nil, err
+	}
+
+	var vulnIDs []string
+	for _, e := range entries {
+		if e.IsDir() {
+			vulnIDs = append(vulnIDs, e.Name())
+		}
+	}
+
+	return vulnIDs, nil
+}
+
+func GetVulnPath(projectDir, vulnID string) (string, error) {
+	vulnPath := filepath.Join(projectDir, "vulnerabilities", vulnID)
+	_, err := os.Stat(vulnPath)
+	if err != nil {
+		return "", err
+	}
+
+	return vulnPath, nil
+}
+
+func GetAllVulnPaths(projectDir string) ([]string, error) {
 	vulnDir := filepath.Join(projectDir, "vulnerabilities")
 	entries, err := os.ReadDir(vulnDir)
 
@@ -25,8 +52,8 @@ func GetVulnPaths(projectDir string) ([]string, error) {
 	return vulnDirPaths, nil
 }
 
-func LoadDetails(detailsFilePath string) (Vulnerability, error) {
-	jsonText, err := LoadDetailsJson(detailsFilePath)
+func LoadDetails(vulnPath string) (Vulnerability, error) {
+	jsonText, err := LoadDetailsJson(vulnPath)
 
 	if err != nil {
 		return Vulnerability{}, err
@@ -40,7 +67,8 @@ func LoadDetails(detailsFilePath string) (Vulnerability, error) {
 	return vulnDetails, nil
 }
 
-func LoadDetailsJson(detailsFilePath string) ([]byte, error) {
+func LoadDetailsJson(vulnPath string) ([]byte, error) {
+	detailsFilePath := filepath.Join(vulnPath, "details.json")
 	jsonText, err := os.ReadFile(detailsFilePath)
 
 	if err != nil {
@@ -48,4 +76,13 @@ func LoadDetailsJson(detailsFilePath string) ([]byte, error) {
 	}
 
 	return jsonText, nil
+}
+
+func Load(projectDir, vulnID string) (Vulnerability, error) {
+	vulnPath, err := GetVulnPath(projectDir, vulnID)
+	if err != nil {
+		return Vulnerability{}, err
+	}
+
+	return LoadDetails(vulnPath)
 }

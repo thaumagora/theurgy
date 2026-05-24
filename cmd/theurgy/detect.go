@@ -9,13 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
 	"theurgy/internal/ansible"
 	"theurgy/internal/hosts"
 	"theurgy/internal/inventory"
 	"theurgy/internal/prompt"
 	"theurgy/internal/resolver"
 	"theurgy/internal/state"
+
+	"github.com/spf13/cobra"
 )
 
 var detectHost string
@@ -37,19 +38,17 @@ var detectCmd = &cobra.Command{
 
 		var targetHosts []hosts.Host
 		for _, hid := range hostIDs {
-			hostData, err := os.ReadFile(filepath.Join(projectDir, "hosts", hid, "details.json"))
-			if err == nil {
-				var h hosts.Host
-				if json.Unmarshal(hostData, &h) == nil {
-					targetHosts = append(targetHosts, h)
-				}
+			hostData, err := hosts.Load(projectDir, hid)
+			if err != nil {
+				return err
 			}
+
+			targetHosts = append(targetHosts, hostData)
 		}
 
 		if len(targetHosts) == 0 {
 			return fmt.Errorf("no valid hosts resolved")
 		}
-		
 		fmt.Printf("Detecting vulnerability %s on %d host(s)...\n", vulnerabilityID, len(targetHosts))
 
 		playbookPath := filepath.Join(projectDir, "vulnerabilities", vulnerabilityID, "detect.yml")
@@ -74,7 +73,6 @@ var detectCmd = &cobra.Command{
 		}
 
 		extraVars := make(map[string]interface{})
-		
 		fmt.Printf("Running Ansible playbook against %d hosts... (This may take a while)\n", len(targetHosts))
 		output, err := ansible.RunPlaybook(projectDir, playbookPath, invPath, extraVars)
 		if err != nil {
@@ -108,11 +106,9 @@ var detectCmd = &cobra.Command{
 			if status == "" {
 				status = "unknown"
 			}
-			
 			if status == "unknown" && hostFailures[host.HostID] != "" {
 				fmt.Printf("[%s] Ansible encountered an error: %s\n", host.HostID, hostFailures[host.HostID])
 			}
-			
 			fmt.Printf("[%s] Detect result: %s\n", host.HostID, status)
 
 			statePath := filepath.Join(projectDir, "hosts", host.HostID, "patch-state.json")

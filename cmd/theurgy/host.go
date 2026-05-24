@@ -9,12 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
 	"theurgy/internal/discovery"
 	"theurgy/internal/hosts"
 	"theurgy/internal/prompt"
 	"theurgy/internal/resolver"
 	"theurgy/internal/state"
+
+	"github.com/spf13/cobra"
 )
 
 var hostNew bool
@@ -121,7 +122,6 @@ func createNewHosts(args []string) error {
 				fmt.Printf("Invalid Host ID: %v\n", err)
 				continue
 			}
-			
 			dir := filepath.Join(projectDir, "hosts", id)
 			if _, err := os.Stat(dir); !os.IsNotExist(err) {
 				fmt.Printf("Host directory %s already exists. Please choose a different ID.\n", dir)
@@ -133,13 +133,13 @@ func createNewHosts(args []string) error {
 		dir := filepath.Join(projectDir, "hosts", id)
 
 		host := hosts.Host{
-			HostID:    id,
-			CreatedAt: time.Now(),
-			Hostname:  prompt.AskWithDefault(reader, "Hostname", disc.Hostname, false),
-			Address:   prompt.AskWithDefault(reader, "Address", defaultAddress, false),
-			Platform:  prompt.AskWithDefault(reader, "Platform", disc.Platform, false),
-			OSFamily:  prompt.AskWithDefault(reader, "OS Family", disc.OSFamily, false),
-			OSVersion: prompt.AskWithDefault(reader, "OS Version", disc.OSVersion, false),
+			HostID:      id,
+			CreatedAt:   time.Now(),
+			Hostname:    prompt.AskWithDefault(reader, "Hostname", disc.Hostname, false),
+			Address:     prompt.AskWithDefault(reader, "Address", defaultAddress, false),
+			Platform:    prompt.AskWithDefault(reader, "Platform", disc.Platform, false),
+			OSFamily:    prompt.AskWithDefault(reader, "OS Family", disc.OSFamily, false),
+			OSVersion:   prompt.AskWithDefault(reader, "OS Version", disc.OSVersion, false),
 			Environment: prompt.Ask(reader, "Environment", false),
 			InfrastructureContext: hosts.InfrastructureContext{
 				Type:    prompt.Ask(reader, "Infrastructure Type (e.g., aws, on-prem)", false),
@@ -210,16 +210,10 @@ func discoverExistingHosts(args []string) error {
 
 	for _, id := range ids {
 		fmt.Printf("\n--- Discovering Host: %s ---\n", id)
-		detailsPath := filepath.Join(projectDir, "hosts", id, "details.json")
-		data, err := os.ReadFile(detailsPath)
-		if err != nil {
-			fmt.Printf("Failed to read host details: %v\n", err)
-			continue
-		}
 
-		var host hosts.Host
-		if err := json.Unmarshal(data, &host); err != nil {
-			fmt.Printf("Failed to parse details.json: %v\n", err)
+		host, err := hosts.Load(projectDir, id)
+		if err != nil {
+			fmt.Printf("Failed to load host: %v\n", err)
 			continue
 		}
 
@@ -258,8 +252,7 @@ func discoverExistingHosts(args []string) error {
 		}
 
 		if updated {
-			detailsData, _ := json.MarshalIndent(host, "", "  ")
-			if err := os.WriteFile(detailsPath, detailsData, 0644); err != nil {
+			if err := hosts.Save(projectDir, id, host); err != nil {
 				fmt.Printf("Failed to save updated details for %s: %v\n", id, err)
 			} else {
 				fmt.Println("Host details updated successfully.")

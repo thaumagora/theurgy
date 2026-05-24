@@ -7,7 +7,34 @@ import (
 	"path/filepath"
 )
 
-func GetHostPaths(projectDir string) ([]string, error) {
+func GetAllHostIDs(projectDir string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(projectDir, "hosts"))
+
+	if err != nil {
+		return nil, err
+	}
+
+	var hostIDs []string
+	for _, e := range entries {
+		if e.IsDir() {
+			hostIDs = append(hostIDs, e.Name())
+		}
+	}
+
+	return hostIDs, nil
+}
+
+func GetHostPath(projectDir, hostID string) (string, error) {
+	hostPath := filepath.Join(projectDir, "hosts", hostID)
+	_, err := os.Stat(hostPath)
+	if err != nil {
+		return "", err
+	}
+
+	return hostPath, nil
+}
+
+func GetAllHostPaths(projectDir string) ([]string, error) {
 	hostsDir := filepath.Join(projectDir, "hosts")
 	entries, err := os.ReadDir(hostsDir)
 	if err != nil {
@@ -24,8 +51,8 @@ func GetHostPaths(projectDir string) ([]string, error) {
 	return hostDirPaths, nil
 }
 
-func LoadDetails(detailsFilePath string) (Host, error) {
-	data, err := LoadDetailsJson(detailsFilePath)
+func LoadDetails(hostPath string) (Host, error) {
+	data, err := LoadDetailsJson(hostPath)
 	if err != nil {
 		return Host{}, err
 	}
@@ -38,11 +65,39 @@ func LoadDetails(detailsFilePath string) (Host, error) {
 	return hostDetails, nil
 }
 
-func LoadDetailsJson(detailsFilePath string) ([]byte, error) {
+func LoadDetailsJson(hostPath string) ([]byte, error) {
+	detailsFilePath := filepath.Join(hostPath, "details.json")
 	jsonText, err := os.ReadFile(detailsFilePath)
 	if err != nil {
 		return nil, err
 	}
 
 	return jsonText, nil
+}
+
+func Load(projectDir, hostID string) (Host, error) {
+	hostPath, err := GetHostPath(projectDir, hostID)
+	if err != nil {
+		return Host{}, err
+	}
+
+	return LoadDetails(hostPath)
+}
+
+func Save(projectDir, hostID string, hostData Host) error {
+	hostPath, err := GetHostPath(projectDir, hostID)
+	if err != nil {
+		return err
+	}
+
+	detailsFilePath := filepath.Join(hostPath, "details.json")
+	hostJSON, err := json.MarshalIndent(hostData, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(detailsFilePath, hostJSON, 0644); err != nil {
+		return err
+	}
+
+	return nil
 }
